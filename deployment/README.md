@@ -52,3 +52,36 @@ aws cloudformation delete-stack --stack-name agentic-chatbot --region ap-south-1
 ```
 
 RDS is configured with a final snapshot. Delete the snapshot manually if it is no longer needed.
+
+## Automatic deployment from GitHub
+
+1. Create the GitHub OIDC deployment role:
+
+```powershell
+aws cloudformation deploy `
+  --stack-name agentic-chatbot-github-oidc `
+  --template-file deployment/github-oidc.yaml `
+  --region ap-south-1 `
+  --capabilities CAPABILITY_NAMED_IAM
+```
+
+2. In GitHub, open **Settings → Secrets and variables → Actions** and add:
+
+- `AWS_ROLE_TO_ASSUME`: the `RoleArn` output from the OIDC stack
+- `OPENAI_API_KEY`: your new OpenAI key
+- `TAVILY_API_KEY`: your new Tavily key
+- `RDS_PASSWORD`: a strong database password of at least 8 characters
+
+The password must contain only letters and numbers to avoid URL encoding issues.
+
+3. Push to `main`:
+
+```powershell
+git add .
+git commit -m "Configure AWS deployment"
+git push origin main
+```
+
+GitHub Actions will build the Docker image, push it to ECR, deploy CloudFormation, and print the application URL.
+
+The role template grants broad AdministratorAccess for initial setup. Replace it with a least-privilege deployment policy before production use.

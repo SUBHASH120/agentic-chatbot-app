@@ -145,7 +145,7 @@ Resources:
       DBInstanceIdentifier: !Sub "${EnvironmentName}-postgres"
       DBName: chatbot
       Engine: postgres
-      EngineVersion: "16.6"
+      EngineVersion: "16.11"
       DBInstanceClass: db.t4g.micro
       AllocatedStorage: 20
       StorageType: gp3
