@@ -124,11 +124,12 @@ Open **Actions → Deploy built image to AWS ECS**, then select:
 
 - **Build number**: the successful build number
 - **Branch**: the source branch
-- **Environment**: `development` or `production`
+- **Environment**: `development`, `non-production`, or `production`
 
 The deployment workflow validates the ECR image and deploys an environment-specific CloudFormation stack:
 
 - Development: `agentic-chatbot-development`
+- Non-production: `agentic-chatbot-non-production`
 - Production: `agentic-chatbot-production`
 
 Workflow files:
