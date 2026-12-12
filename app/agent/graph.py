@@ -63,15 +63,19 @@ async def route_question(state: AgentState) -> dict:
         return {"route": "retrieve"}
 
     # The model performs the final classification for ambiguous questions.
-    response = await get_llm().ainvoke([
-        SystemMessage(content=(
-            "Classify the question. Return exactly WEB when it needs live, current, or rapidly changing information. "
-            "Return exactly DOCUMENT when it asks about uploaded files, documents, or facts likely stored in a knowledge base. "
-            "Return exactly GENERAL for ordinary general-knowledge questions, recipes, greetings, or instructions."
-        )),
-        HumanMessage(content=state["question"]),
-    ])
-    classification = str(response.content).strip().upper()
+    try:
+        response = await get_llm().ainvoke([
+            SystemMessage(content=(
+                "Classify the question. Return exactly WEB when it needs live, current, or rapidly changing information. "
+                "Return exactly DOCUMENT when it asks about uploaded files, documents, or facts likely stored in a knowledge base. "
+                "Return exactly GENERAL for ordinary general-knowledge questions, recipes, greetings, or instructions."
+            )),
+            HumanMessage(content=state["question"]),
+        ])
+        classification = str(response.content).strip().upper()
+    except Exception:
+        return {"route": "answer", "answer": "The AI service is temporarily unavailable because the configured OpenAI key has no usable credits or quota. Please update billing, project limits, or the OpenAI API key."}
+
     if classification.startswith("WEB"):
         route = "web"
     elif classification.startswith("DOCUMENT"):
@@ -145,6 +149,9 @@ async def retrieve_context(state: AgentState) -> dict:
 
 async def answer_question(state: AgentState) -> dict:
     """Generate the final answer using chat history and selected context."""
+    if state.get("answer"):
+        return {"answer": state["answer"]}
+
     history = [
         HumanMessage(content=item["content"])
         if item["role"] == "user"
@@ -162,7 +169,7 @@ async def answer_question(state: AgentState) -> dict:
     if state.get("route") == "web" and not context and not state.get("images"):
         answer = state.get("answer")
         if answer:
-            return {"answer": answer, "route": "web"}
+            return {"answer": answer}
         return {"answer": "No live web results were found. Please try rephrasing the question.", "route": "web"}
 
     system = (
@@ -185,9 +192,15 @@ async def answer_question(state: AgentState) -> dict:
         messages.insert(-1, SystemMessage(content=f"Available image results:\n{image_context}"))
 
     chunks = []
-    async for chunk in get_llm().astream(messages):
-        if chunk.content:
-            chunks.append(str(chunk.content))
+    try:
+        async for chunk in get_llm().astream(messages):
+            if chunk.content:
+                chunks.append(str(chunk.content))
+    except Exception:
+        return {
+            "answer": "The AI service is temporarily unavailable because the configured OpenAI key has no usable credits or quota. Please update billing, project limits, or the OpenAI API key.",
+            "route": state.get("route", "answer"),
+        }
     return {"answer": "".join(chunks)}
 
 
