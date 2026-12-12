@@ -11,7 +11,7 @@ API_URL = os.getenv("STREAMLIT_API_URL", "http://localhost:8000")
 
 # Configure browser title, favicon, and full-width layout.
 st.set_page_config(page_title="Agentic RAG Chatbot", page_icon="🤖", layout="wide")
-st.title("🤖 Agentic RAG Chatbot testing")
+st.title("🤖 Agentic RAG Chatbot")
 st.caption("LangGraph routing · PostgreSQL pgvector · OpenAI")
 
 
