@@ -7,5 +7,8 @@ run-ui:
 test:
 	pytest -q
 
+pre-push:
+	powershell -ExecutionPolicy Bypass -File scripts/pre-push.ps1
+
 compose-up:
 	docker compose up --build
