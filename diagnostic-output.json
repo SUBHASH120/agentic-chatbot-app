@@ -1,0 +1,9 @@
+﻿{
+    "session_id":  "diagnostic",
+    "answer":  "The CEO of Nimbus Analytics is Ananya Sharma. (Source: Agentic_RAG_Test_Document.pdf)",
+    "route":  "retrieve",
+    "sources":  [
+                    "Agentic_RAG_Test_Document.pdf",
+                    "test.pdf"
+                ]
+}
