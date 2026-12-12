@@ -55,33 +55,35 @@ RDS is configured with a final snapshot. Delete the snapshot manually if it is n
 
 ## Automatic deployment from GitHub
 
-1. Create the GitHub OIDC deployment role:
+The application deploys automatically whenever code is pushed to `main`.
 
-```powershell
-aws cloudformation deploy `
-  --stack-name agentic-chatbot-github-oidc `
-  --template-file deployment/github-oidc.yaml `
-  --region ap-south-1 `
-  --capabilities CAPABILITY_NAMED_IAM
-```
-
+1. Create a dedicated IAM deployment user with the permissions required for ECR, ECS, RDS, CloudFormation, EC2, ELB, Secrets Manager, Logs, and IAM.
 2. In GitHub, open **Settings → Secrets and variables → Actions** and add:
 
-- `AWS_ROLE_TO_ASSUME`: the `RoleArn` output from the OIDC stack
-- `OPENAI_API_KEY`: your new OpenAI key
-- `TAVILY_API_KEY`: your new Tavily key
-- `RDS_PASSWORD`: a strong database password of at least 8 characters
-
-The password must contain only letters and numbers to avoid URL encoding issues.
+- `AWS_ACCESS_KEY_ID`: deployment IAM user access key
+- `AWS_SECRET_ACCESS_KEY`: deployment IAM user secret key
+- `OPENAI_API_KEY`: OpenAI secret key
+- `TAVILY_API_KEY`: Tavily secret key
+- `RDS_PASSWORD`: a strong database password containing only letters and numbers
 
 3. Push to `main`:
 
 ```powershell
 git add .
-git commit -m "Configure AWS deployment"
+git commit -m "Update application"
 git push origin main
 ```
 
-GitHub Actions will build the Docker image, push it to ECR, deploy CloudFormation, and print the application URL.
+GitHub Actions will:
 
-The role template grants broad AdministratorAccess for initial setup. Replace it with a least-privilege deployment policy before production use.
+1. Authenticate to AWS.
+2. Build the Docker image.
+3. Push the image to Amazon ECR.
+4. Deploy or update the CloudFormation stack.
+5. Print the application URL.
+
+Workflow: `.github/workflows/deploy.yml`
+
+Infrastructure template: `deployment/ecs-fargate.yaml`
+
+For production, replace broad IAM permissions with a least-privilege deployment policy and rotate AWS access keys periodically.
