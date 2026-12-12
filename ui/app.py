@@ -2,6 +2,7 @@
 import os
 import re
 import uuid
+import hashlib
 
 import httpx
 import streamlit as st
@@ -31,17 +32,45 @@ def extract_image_urls(text: str) -> list[str]:
 
 
 def render_answer_images(answer: str, image_urls: list[str] | None = None) -> None:
-    """Render unique image results below an assistant answer."""
+    """Render unique image results and provide a download button for each."""
     candidates = list(image_urls or []) + extract_image_urls(answer)
     rendered = set()
-    for url in candidates:
+
+    for index, url in enumerate(candidates, start=1):
         if url in rendered:
             continue
         if not url.startswith(("http://", "https://")):
             continue
+
         try:
-            st.image(url, use_container_width=True)
+            st.image(
+                url,
+                width="stretch",
+                alt=f"Generated image result {index}",
+            )
             rendered.add(url)
+
+            response = httpx.get(url, timeout=30)
+            response.raise_for_status()
+
+            content_type = response.headers.get("content-type", "image/jpeg").split(";", 1)[0]
+            extension = {
+                "image/png": ".png",
+                "image/jpeg": ".jpg",
+                "image/webp": ".webp",
+                "image/gif": ".gif",
+            }.get(content_type, ".jpg")
+            url_hash = hashlib.sha256(url.encode("utf-8")).hexdigest()[:10]
+            answer_hash = hashlib.sha256(answer.encode("utf-8")).hexdigest()[:8]
+
+            st.download_button(
+                "Download image",
+                data=response.content,
+                file_name=f"chatbot-image-{url_hash}{extension}",
+                mime=content_type,
+                key=f"download-{answer_hash}-{url_hash}-{index}",
+                width="stretch",
+            )
         except Exception:
             st.caption(f"Image unavailable: {url}")
 
