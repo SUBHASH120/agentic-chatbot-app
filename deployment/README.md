@@ -124,10 +124,15 @@ Open **Actions → Deploy built image to AWS ECS**, then select:
 
 - **Build number**: the successful build number
 - **Branch**: the source branch
-- **Environment**: `development`, `non-production`, or `production`
+- **Environment**: `original`, `development`, `non-production`, or `production`
 
-The deployment workflow validates the ECR image and deploys an environment-specific CloudFormation stack:
+Use `original` to update the live application shown by the existing `chatbot-alb` URL.
 
+The deployment workflow validates the ECR image, waits for ECS stability, and verifies that both API and UI services run the selected image build.
+
+The deployment workflow deploys an environment-specific CloudFormation stack:
+
+- Original/live: `agentic-chatbot`
 - Development: `agentic-chatbot-development`
 - Non-production: `agentic-chatbot-non-production`
 - Production: `agentic-chatbot-production`

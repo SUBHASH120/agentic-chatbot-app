@@ -18,9 +18,10 @@ on:
       environment:
         description: Deployment environment
         required: true
-        default: development
+        default: original
         type: choice
         options:
+          - original
           - development
           - non-production
           - production
@@ -69,6 +70,9 @@ jobs:
           if [[ "${{ inputs.environment }}" == "production" ]]; then
             echo "stack_name=agentic-chatbot-production" >> "$GITHUB_OUTPUT"
             echo "environment_name=chatbot-production" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ inputs.environment }}" == "original" ]]; then
+            echo "stack_name=agentic-chatbot" >> "$GITHUB_OUTPUT"
+            echo "environment_name=chatbot" >> "$GITHUB_OUTPUT"
           elif [[ "${{ inputs.environment }}" == "non-production" ]]; then
             echo "stack_name=agentic-chatbot-non-production" >> "$GITHUB_OUTPUT"
             echo "environment_name=chatbot-non-production" >> "$GITHUB_OUTPUT"
@@ -90,6 +94,27 @@ jobs:
               "DBPassword=${{ secrets.RDS_PASSWORD }}" \
               "OpenAIKey=${{ secrets.OPENAI_API_KEY }}" \
               "TavilyKey=${{ secrets.TAVILY_API_KEY }}"
+
+      - name: Verify deployed services
+        run: |
+          ENVIRONMENT_NAME="${{ steps.environment-values.outputs.environment_name }}"
+          EXPECTED_IMAGE="${{ steps.validate-image.outputs.image_uri }}"
+
+          aws ecs wait services-stable --cluster "${ENVIRONMENT_NAME}-cluster" --services "${ENVIRONMENT_NAME}-api" "${ENVIRONMENT_NAME}-ui" --region "$AWS_REGION"
+
+          API_TASK=$(aws ecs describe-services --cluster "${ENVIRONMENT_NAME}-cluster" --services "${ENVIRONMENT_NAME}-api" --region "$AWS_REGION" --query 'services[0].taskDefinition' --output text)
+          UI_TASK=$(aws ecs describe-services --cluster "${ENVIRONMENT_NAME}-cluster" --services "${ENVIRONMENT_NAME}-ui" --region "$AWS_REGION" --query 'services[0].taskDefinition' --output text)
+
+          API_IMAGE=$(aws ecs describe-task-definition --task-definition "$API_TASK" --region "$AWS_REGION" --query 'taskDefinition.containerDefinitions[0].image' --output text)
+          UI_IMAGE=$(aws ecs describe-task-definition --task-definition "$UI_TASK" --region "$AWS_REGION" --query 'taskDefinition.containerDefinitions[0].image' --output text)
+
+          if [[ "$API_IMAGE" != "$EXPECTED_IMAGE" || "$UI_IMAGE" != "$EXPECTED_IMAGE" ]]; then
+            echo "Deployment mismatch: API=$API_IMAGE UI=$UI_IMAGE expected=$EXPECTED_IMAGE"
+            exit 1
+          fi
+
+          echo "Verified API image: $API_IMAGE"
+          echo "Verified UI image: $UI_IMAGE"
 
       - name: Deployment summary
         run: |
