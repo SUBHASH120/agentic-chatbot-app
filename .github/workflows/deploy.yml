@@ -1,26 +1,46 @@
-name: Deploy to AWS ECS
+name: Deploy built image to AWS ECS
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
-
-permissions:
-  contents: read
-  id-token: write
+    inputs:
+      build_number:
+        description: Build number from the successful Build application image run
+        required: true
+        type: string
+      branch:
+        description: Source branch used for CloudFormation and workflow validation
+        required: true
+        default: main
+        type: choice
+        options:
+          - main
+          - develop
+      environment:
+        description: Deployment environment
+        required: true
+        default: development
+        type: choice
+        options:
+          - development
+          - production
 
 env:
   AWS_REGION: ap-south-1
   ECR_REPOSITORY: agentic-chatbot
-  STACK_NAME: agentic-chatbot
+
+permissions:
+  contents: read
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
 
     steps:
-      - name: Checkout source
+      - name: Checkout selected branch
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -29,44 +49,53 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Ensure ECR repository exists
+      - name: Validate build image exists
+        id: validate-image
         run: |
-          aws ecr describe-repositories --repository-names "$ECR_REPOSITORY" --region "$AWS_REGION" >/dev/null 2>&1 || \
-          aws ecr create-repository --repository-name "$ECR_REPOSITORY" --region "$AWS_REGION" >/dev/null
+          BUILD_NUMBER="${{ inputs.build_number }}"
+          BUILD_TAG="build-${BUILD_NUMBER#build-}"
+          aws ecr describe-images \
+            --repository-name "$ECR_REPOSITORY" \
+            --region "$AWS_REGION" \
+            --image-ids imageTag="$BUILD_TAG" >/dev/null
+          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          echo "tag=$BUILD_TAG" >> "$GITHUB_OUTPUT"
+          echo "image_uri=$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY:$BUILD_TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Login to Amazon ECR
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - name: Build and push container image
-        env:
-          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          IMAGE_TAG: ${{ github.sha }}
+      - name: Set environment values
+        id: environment-values
         run: |
-          docker build -t "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" -t "$ECR_REGISTRY/$ECR_REPOSITORY:latest" .
-          docker push "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
-          docker push "$ECR_REGISTRY/$ECR_REPOSITORY:latest"
-          echo "image_uri=$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" >> "$GITHUB_OUTPUT"
-        id: build-image
+          if [[ "${{ inputs.environment }}" == "production" ]]; then
+            echo "stack_name=agentic-chatbot-production" >> "$GITHUB_OUTPUT"
+            echo "environment_name=chatbot-production" >> "$GITHUB_OUTPUT"
+          else
+            echo "stack_name=agentic-chatbot-development" >> "$GITHUB_OUTPUT"
+            echo "environment_name=chatbot-development" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Deploy CloudFormation stack
+      - name: Deploy selected build
         run: |
           aws cloudformation deploy \
-            --stack-name "$STACK_NAME" \
+            --stack-name "${{ steps.environment-values.outputs.stack_name }}" \
             --template-file deployment/ecs-fargate.yaml \
             --region "$AWS_REGION" \
             --capabilities CAPABILITY_IAM \
             --parameter-overrides \
-              EnvironmentName=chatbot \
-              "ImageURI=${{ steps.build-image.outputs.image_uri }}" \
+              "EnvironmentName=${{ steps.environment-values.outputs.environment_name }}" \
+              "ImageURI=${{ steps.validate-image.outputs.image_uri }}" \
               "DBPassword=${{ secrets.RDS_PASSWORD }}" \
               "OpenAIKey=${{ secrets.OPENAI_API_KEY }}" \
               "TavilyKey=${{ secrets.TAVILY_API_KEY }}"
 
-      - name: Print application URL
+      - name: Deployment summary
         run: |
-          aws cloudformation describe-stacks \
-            --stack-name "$STACK_NAME" \
+          URL=$(aws cloudformation describe-stacks \
+            --stack-name "${{ steps.environment-values.outputs.stack_name }}" \
             --region "$AWS_REGION" \
             --query "Stacks[0].Outputs[?OutputKey=='ApplicationURL'].OutputValue" \
-            --output text
+            --output text)
+          echo "## Deployment successful" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Build: ${{ inputs.build_number }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Branch: ${{ inputs.branch }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Environment: ${{ inputs.environment }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Application: $URL" >> "$GITHUB_STEP_SUMMARY"

@@ -87,3 +87,57 @@ Workflow: `.github/workflows/deploy.yml`
 Infrastructure template: `deployment/ecs-fargate.yaml`
 
 For production, replace broad IAM permissions with a least-privilege deployment policy and rotate AWS access keys periodically.
+
+## Build and deployment from GitHub
+
+### Required GitHub secrets
+
+Create a dedicated IAM deployment user and add these repository secrets under **Settings → Secrets and variables → Actions**:
+
+- `AWS_ACCESS_KEY_ID`
+- `AWS_SECRET_ACCESS_KEY`
+- `OPENAI_API_KEY`
+- `TAVILY_API_KEY`
+- `RDS_PASSWORD`
+
+The password must contain only letters and numbers.
+
+### 1. Build
+
+Pushing code to `main` automatically runs **Build application image**. It also can be started manually from **Actions → Build application image**.
+
+For a manual build:
+
+1. Select **Run workflow**.
+2. Choose the source branch.
+3. After success, record the build number printed in the run summary.
+
+The image is stored in Amazon ECR as:
+
+```text
+build-<build-number>
+```
+
+### 2. Deploy
+
+Open **Actions → Deploy built image to AWS ECS**, then select:
+
+- **Build number**: the successful build number
+- **Branch**: the source branch
+- **Environment**: `development` or `production`
+
+The deployment workflow validates the ECR image and deploys an environment-specific CloudFormation stack:
+
+- Development: `agentic-chatbot-development`
+- Production: `agentic-chatbot-production`
+
+Workflow files:
+
+- `.github/workflows/build.yml`
+- `.github/workflows/deploy.yml`
+
+Infrastructure template:
+
+- `deployment/ecs-fargate.yaml`
+
+For production, replace broad IAM permissions with a least-privilege deployment policy and rotate AWS access keys periodically.
